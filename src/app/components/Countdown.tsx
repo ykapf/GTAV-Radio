@@ -32,7 +32,7 @@ export default function Countdown() {
           <p className="text-xs uppercase tracking-[0.3em] text-cream/50">Grand Theft Auto VI</p>
           <p className="mt-3 font-headline text-4xl leading-[0.95] md:text-5xl">{out ? "Out now" : `Coming ${GTA_VI_RELEASE.label}`}</p>
           <p className="mt-3 max-w-[60ch] text-sm font-light leading-relaxed text-cream/70">
-            {out ? "The full radio lands with the game. Until then, these are Rockstar's station previews." : "Coming soon. Until launch, tune in to Rockstar's previews of six GTA VI stations."}
+            {out ? "Every station from the game, synced like real radio." : "Coming soon. Until launch, tune in to the GTA VI stations."}
           </p>
         </div>
         {!out && (
