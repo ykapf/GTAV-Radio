@@ -1,9 +1,12 @@
+import type { Track } from "../broadcast";
+
 export interface Mix {
   length: number;
   chapters: [number, string][];
 }
 
-/** One long video per station: its length in seconds and [chapter start in seconds, song] pairs; a song runs until the next chapter starts. */
+/** One long video per station: its length in seconds and [chapter start in seconds, song] pairs; a song runs until the next chapter starts.
+ */
 export const GTA_VI_MIXES: Record<string, Mix> = {
   // AfroBank FM
   "gYU6LoX2MAw": {
@@ -587,7 +590,7 @@ export const GTA_VI_MIXES: Record<string, Mix> = {
       [4709, "Track 23"],
     ],
   },
-  // The Wipe
+  // The Wipe (length from its MP3, since the video is age-restricted)
   "ur_PsGA1D4U": {
     length: 12019,
     chapters: [
@@ -1020,3 +1023,20 @@ export const GTA_VI_MIXES: Record<string, Mix> = {
     ],
   },
 };
+
+/** The Wipe's parts are only numbered, so nothing shows under Now playing. */
+const UNTITLED = ["ur_PsGA1D4U"];
+
+/** Each station's chapters as songs cut from its video, keyed by video id, so they shuffle with ad breaks like other games' playlists. */
+export const GTA_VI_TRACKS: Record<string, Track[]> = Object.fromEntries(
+  Object.entries(GTA_VI_MIXES).map(([id, { length, chapters }]) => [
+    id,
+    chapters.map(([start, title], i) => ({ id, title: UNTITLED.includes(id) ? "" : title, start, duration: (chapters[i + 1]?.[0] ?? length) - start })),
+  ]),
+);
+
+/** WKTT and The Wipe are talk, so their parts play in order. */
+export const GTA_VI_TALK = ["Yo0JCZsmN4E", "ur_PsGA1D4U"];
+
+/** Talk stations with an ad break after every part. */
+export const GTA_VI_EVERY_PART = ["ur_PsGA1D4U"];

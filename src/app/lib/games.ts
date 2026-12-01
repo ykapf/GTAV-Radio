@@ -13,7 +13,7 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
-  { id: "gta-6", title: "GTA VI Radio", href: "/gta-6", stationList: "/radio_list_gta-6.csv", ads: false, stationKey: "gtav-radio:station:gta-6" },
+  { id: "gta-6", title: "GTA VI Radio", href: "/gta-6", stationList: "/radio_list_gta-6.csv", ads: true, stationKey: "gtav-radio:station:gta-6" },
   { id: "gta-v", title: "GTA V Radio", href: "/gta-5", stationList: "/radio_list.csv", ads: true, stationKey: "gtav-radio:station" },
   {
     id: "chinatown-wars",

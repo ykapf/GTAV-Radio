@@ -11,6 +11,8 @@ export interface Track {
   title: string;
   /** Seconds. */
   duration: number;
+  /** Set when the song is a chapter of a longer video: seconds into the video where it begins. */
+  start?: number;
 }
 
 /**
@@ -831,6 +833,8 @@ export interface Item {
   ad: boolean;
   /** A Weazel News bulletin, which opens each ad break. */
   news?: boolean;
+  /** A song cut from a longer video, so it stops at its end like an ad. */
+  clip?: boolean;
 }
 
 const AD_ITEMS: Item[] = ADS.map(([start, title], i) => ({
@@ -1145,7 +1149,66 @@ const GTA_4_NEWS: [number, string, number][] = [
   [10007, "#101: Market Executives Are Soulless", 95],
 ];
 
-/** A game's commercials plus the Weazel News bulletins that open each of its ad breaks. */
+/** The GTA VI radio ads video; each ad is one of its chapters (the 4-second intro is left out). */
+const GTA_6_COMMERCIALS_VIDEO = "RDjth8a8TCg";
+const GTA_6_COMMERCIALS_END = 1800;
+
+/** [chapter start in seconds, ad name]; an ad runs until the next chapter starts. */
+const GTA_6_ADS: [number, string][] = [
+  [4, "Real Intelligence"],
+  [54, "Maibatsu Boomazoom Mobility Scooter"],
+  [81, "Leonida Highway Patrol"],
+  [124, "Whirlwind Insurance"],
+  [159, "Fracking for Freedom (Global Energy Workers Union)"],
+  [212, "Right Wing (Weazel)"],
+  [246, "Jackhammer Protein"],
+  [281, "Eager Beaver"],
+  [328, "Prairie Sandwich"],
+  [379, "Poco"],
+  [414, "Bet Junkie"],
+  [451, "1-999-LOSER Gambling Helpline"],
+  [490, "Vapid-a-thon"],
+  [536, "Turtle Toilet Paper"],
+  [569, "Cruise Air"],
+  [622, "Delights Cabaret"],
+  [658, "Shark Bowl (Weazel)"],
+  [711, "Leonida Pest Control"],
+  [743, "Roger's Shooting Range"],
+  [782, "Port Gellhorn Stripping School"],
+  [830, "King Gator Adventure Golf"],
+  [872, "Uncle Jack's Liquor Store"],
+  [919, "Kitty Rooster Dusty Trails Contest"],
+  [982, "Burger Shot - Ethically Sourced"],
+  [1030, "The Johnsons (Weazel)"],
+  [1057, "Wonder Whale Artist Village"],
+  [1098, "VCPD Recruitment"],
+  [1156, "Bravado Bison"],
+  [1222, "Patriot Beer"],
+  [1263, "Ambrosia Raceway"],
+  [1298, "Time Jackers Rewind"],
+  [1352, "Pee Wee's Chicken"],
+  [1393, "Griffin's Shooting Range"],
+  [1432, "Richardson Hunting Supplies"],
+  [1465, "Narcadone"],
+  [1505, "Farmer Scrumpy's"],
+  [1561, "Joy System Vibrator by Unite"],
+  [1604, "Vote No on Fracking (Globe Oil)"],
+  [1638, "Gellhorn Race Track"],
+  [1672, "Dignity Lager"],
+  [1700, "Albany Cavalcade III"],
+  [1728, "Zombix"],
+  [1762, "Faminol"],
+];
+
+const GTA_6_AD_ITEMS: Item[] = GTA_6_ADS.map(([start, title], i) => ({
+  videoId: GTA_6_COMMERCIALS_VIDEO,
+  title,
+  start,
+  duration: (i + 1 < GTA_6_ADS.length ? GTA_6_ADS[i + 1][0] : GTA_6_COMMERCIALS_END) - start,
+  ad: true,
+}));
+
+/** A game's commercials plus the Weazel News bulletins that open each of its ad breaks (GTA VI has no news, so its breaks are ads only). */
 export interface AdSet {
   id: string;
   ads: Item[];
@@ -1185,23 +1248,29 @@ export const AD_SETS: Record<string, AdSet> = {
     GTA_4_AD_ITEMS,
     GTA_4_NEWS.map(([start, title, duration]) => ({ videoId: GTA_4_NEWS_VIDEO, title, start, duration, ad: true, news: true })),
   ),
+  "gta-6": adSet("gta-6", GTA_6_AD_ITEMS, []),
 };
 
 /** Length of the first `count` bulletins of the endless rotation. */
 const newsBefore = (set: AdSet, count: number) =>
-  Math.floor(count / set.news.length) * set.newsTotal + set.newsPrefix[count % set.news.length];
+  set.news.length ? Math.floor(count / set.news.length) * set.newsTotal + set.newsPrefix[count % set.news.length] : 0;
 
-const SONGS_PER_BLOCK = [3, 5] as const;
-const ADS_PER_BREAK = [3, 6] as const;
+type Range = readonly [number, number];
+const SONGS_PER_BLOCK: Range = [3, 5];
+const ADS_PER_BREAK: Range = [3, 6];
+/** Talk stations with a break after every part (GTA VI's The Wipe) keep each break short. */
+const EVERY_PART: { block: Range; ads: Range } = { block: [1, 1], ads: [1, 3] };
 /** Two shuffled passes of the songs share one shuffled pass of every ad, which keeps breaks within 3-6 ads. */
 const SONG_PASSES = 2;
+/** Safety stop for the ad-pass search; no real station gets near it. */
+const MAX_AD_PASSES = 20;
 const sum = (items: Item[]) => items.reduce((s, it) => s + it.duration, 0);
 
 /** Short playlists need more song passes per program, or there aren't enough song blocks to hold every ad break. */
-function songPasses(count: number, set: AdSet | null): number {
+function songPasses(count: number, set: AdSet | null, block: Range, adsPerBreak: Range): number {
   let passes = SONG_PASSES;
   if (!set) return passes;
-  while (Math.floor((count * passes) / SONGS_PER_BLOCK[0]) < Math.ceil(set.ads.length / ADS_PER_BREAK[1])) passes++;
+  while (Math.floor((count * passes) / block[0]) < Math.ceil(set.ads.length / adsPerBreak[1])) passes++;
   return passes;
 }
 
@@ -1252,6 +1321,11 @@ export interface Broadcast {
   /** Talk stations play their segments in order rather than shuffled. */
   ordered: boolean;
   passes: number;
+  /** Songs between breaks, and ads in each break. */
+  block: Range;
+  adsPerBreak: Range;
+  /** Times every ad plays per program; more than once only when a long station has few ads (GTA VI). */
+  adPasses: number;
   /** Ad breaks per program; each opens with the next Weazel News bulletin in rotation. */
   breaks: number;
   /** Program length without its news; every program holds the same songs and ads. */
@@ -1262,24 +1336,34 @@ export interface Broadcast {
 
 const broadcasts: Record<string, Broadcast> = {};
 
-export function broadcastFor(playlistId: string, set: AdSet | null, library: Record<string, Track[]>, ordered = false): Broadcast | null {
+export function broadcastFor(playlistId: string, set: AdSet | null, library: Record<string, Track[]>, ordered = false, everyPart = false): Broadcast | null {
   const tracks = library[playlistId];
   if (!tracks?.length) return null;
   const key = `${playlistId}:${set ? set.id : "no-ads"}`;
   if (!broadcasts[key]) {
-    const songs = tracks.map((t) => ({ videoId: t.id, title: t.title, start: 0, duration: t.duration, ad: false }));
-    const passes = songPasses(songs.length, set);
+    const songs = tracks.map((t) => ({ videoId: t.id, title: t.title, start: t.start ?? 0, duration: t.duration, ad: false, clip: t.start !== undefined }));
+    const block = everyPart ? EVERY_PART.block : SONGS_PER_BLOCK;
+    const adsPerBreak = everyPart ? EVERY_PART.ads : ADS_PER_BREAK;
+    const passes = songPasses(songs.length, set, block, adsPerBreak);
     const count = songs.length * passes;
     const adCount = set?.ads.length ?? 0;
-    const fewest = Math.max(Math.ceil(count / SONGS_PER_BLOCK[1]), Math.ceil(adCount / ADS_PER_BREAK[1]));
-    const most = Math.min(Math.floor(count / SONGS_PER_BLOCK[0]), Math.floor(adCount / ADS_PER_BREAK[0]));
+    const fewestBreaks = (ads: number) => Math.max(Math.ceil(count / block[1]), Math.ceil(ads / adsPerBreak[1]));
+    const mostBreaks = (ads: number) => Math.min(Math.floor(count / block[0]), Math.floor(ads / adsPerBreak[0]));
+    // Too few ads to fill every break between this many songs: play them more than once a program, or the split below never finishes.
+    let adPasses = 1;
+    while (set && adPasses < MAX_AD_PASSES && fewestBreaks(adCount * adPasses) > mostBreaks(adCount * adPasses)) adPasses++;
+    const fewest = fewestBreaks(adCount * adPasses);
+    const most = mostBreaks(adCount * adPasses);
     broadcasts[key] = {
       songs,
       adSet: set,
       ordered,
       passes,
+      block,
+      adsPerBreak,
+      adPasses,
       breaks: set ? Math.round((fewest + most) / 2) : 0,
-      base: passes * sum(songs) + (set ? sum(set.ads) : 0),
+      base: passes * sum(songs) + (set ? adPasses * sum(set.ads) : 0),
       cachedProgram: -1,
       cachedItems: [],
     };
@@ -1301,15 +1385,16 @@ function programFor(b: Broadcast, index: number): Item[] {
     items = songs;
   } else {
     const { news } = b.adSet;
-    const ads = shuffled(b.adSet.ads, rand);
-    const blockSizes = split(songs.length, b.breaks, SONGS_PER_BLOCK, rand);
-    const breakSizes = split(ads.length, b.breaks, ADS_PER_BREAK, rand);
+    const ads: Item[] = [];
+    for (let pass = 0; pass < b.adPasses; pass++) ads.push(...shuffled(b.adSet.ads, rand));
+    const blockSizes = split(songs.length, b.breaks, b.block, rand);
+    const breakSizes = split(ads.length, b.breaks, b.adsPerBreak, rand);
     items = [];
     let s = 0;
     let a = 0;
     for (let k = 0; k < b.breaks; k++) {
       for (let j = 0; j < blockSizes[k]; j++) items.push(songs[s++]);
-      items.push(news[(index * b.breaks + k) % news.length]);
+      if (news.length) items.push(news[(index * b.breaks + k) % news.length]);
       for (let j = 0; j < breakSizes[k]; j++) items.push(ads[a++]);
     }
   }
@@ -1329,7 +1414,7 @@ export interface Slot {
 /** What is on air at `nowMs`. */
 export function slotAt(b: Broadcast, nowMs: number): Slot {
   const t = (nowMs - ON_AIR) / 1000;
-  const average = b.base + (b.adSet ? (b.breaks * b.adSet.newsTotal) / b.adSet.news.length : 0);
+  const average = b.base + (b.adSet?.news.length ? (b.breaks * b.adSet.newsTotal) / b.adSet.news.length : 0);
   let index = Math.floor(t / average);
   while (index > 0 && programStart(b, index) > t) index--;
   while (programStart(b, index + 1) <= t) index++;
