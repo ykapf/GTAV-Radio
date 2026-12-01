@@ -23,7 +23,7 @@ import { GTA_1_TRACKS } from "../src/app/lib/tracks/gta-1.ts";
 import { GTA_2_TRACKS } from "../src/app/lib/tracks/gta-2.ts";
 import { GTA_III_TRACKS } from "../src/app/lib/tracks/gta-3.ts";
 import { GTA_IV_TRACKS } from "../src/app/lib/tracks/gta-4.ts";
-import { GTA_VI_MIXES } from "../src/app/lib/tracks/gta-6.ts";
+import { GTA_VI_TRACKS } from "../src/app/lib/tracks/gta-6.ts";
 import { GTA_LONDON_TRACKS } from "../src/app/lib/tracks/gta-london.ts";
 import { LCS_TRACKS } from "../src/app/lib/tracks/liberty-city-stories.ts";
 import { SAN_ANDREAS_TRACKS } from "../src/app/lib/tracks/san-andreas.ts";
@@ -37,9 +37,8 @@ const MANIFEST = join(PUBLIC, "audio-manifest.json");
 /** MP3s this far off the YouTube length still play in sync, but are worth a look. */
 const LENGTH_WARNING_S = 5;
 
-/** GTA VI has only single-video stations, so it has no song lists. */
 const TRACKS = {
-  "gta-6": {},
+  "gta-6": GTA_VI_TRACKS,
   "gta-v": PLAYLIST_TRACKS,
   "chinatown-wars": CHINATOWN_WARS_TRACKS,
   "gta-4": GTA_IV_TRACKS,
@@ -86,6 +85,16 @@ function expectedFiles() {
       if (station.type === "p") {
         const list = tracks[station.playlistId];
         if (!list) continue;
+        if (list[0].start !== undefined) {
+          // Songs cut from one long video (GTA VI) all play from that station's single MP3.
+          add(fileForMix(folder, station.name, station.playlistId, null), {
+            folderTitle,
+            title: `${station.name}, the whole video as one file`,
+            duration: end(list.map((t) => ({ start: t.start, duration: t.duration }))),
+            url: youtube(station.playlistId),
+          });
+          continue;
+        }
         const names = songFiles(list);
         for (const track of list) {
           add(`${folder}/${slugify(station.name)}/${names[track.id]}`, { folderTitle, title: track.title, duration: track.duration, url: youtube(track.id) });
@@ -95,7 +104,7 @@ function expectedFiles() {
         add(file, {
           folderTitle: file.includes("/ads/") ? `Commercials (${game.title})` : folderTitle,
           title: `${station.name}, the whole video as one file`,
-          duration: MIX_LENGTHS[station.link] ?? GTA_VI_MIXES[station.link]?.length,
+          duration: MIX_LENGTHS[station.link],
           url: youtube(station.link),
         });
       }

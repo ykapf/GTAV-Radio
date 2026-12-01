@@ -5,7 +5,6 @@ import Papa from "papaparse";
 import { AD_SETS, AdSet, Broadcast, Item, MIX_LENGTHS, Slot, Track, broadcastFor, loopOffset, nextSlot, radioNow, slotAt, syncRadioClock } from "../lib/broadcast";
 import { audioUrl, fileForItem, fileForMix, gameFolder, loadAudioManifest } from "../lib/audio";
 import { GameId, gameById } from "../lib/games";
-import type { Mix } from "../lib/tracks/gta-6";
 import GamePicker from "./GamePicker";
 
 declare global {
@@ -42,19 +41,19 @@ type RadioWheelProps = {
   tracks: Record<string, Track[]>;
   /** Playlist ids of talk stations, which keep their segments in order. */
   talk?: string[];
+  /** Talk stations with an ad break after every segment. */
+  everyPart?: string[];
   /** Songs heard in each station's preview, keyed by station name. */
   previews?: Record<string, string[]>;
-  /** Long single-video stations split into songs by chapter, keyed by video id. */
-  mixes?: Record<string, Mix>;
   /** Shown between the top bar and the radio. */
   banner?: ReactNode;
 };
 
 /** The one radio on the page plays from its game's library; each game is its own page. */
-const library: { tracks: Record<string, Track[]>; talk: Set<string>; adSet: AdSet | null; folder: string; mixes: Record<string, Mix> } = {
+const library: { tracks: Record<string, Track[]>; talk: Set<string>; everyPart: Set<string>; adSet: AdSet | null; folder: string } = {
   tracks: {},
-  mixes: {},
   talk: new Set(),
+  everyPart: new Set(),
   adSet: null,
   folder: "",
 };
@@ -120,20 +119,6 @@ function videoIdOf(link: string): string | null {
   }
 }
 
-/** The chaptered mix a video station plays, if its songs are known. */
-function mixOf(station: Station | null): Mix | null {
-  const videoId = station && modeOf(station) === "video" ? videoIdOf(station.link) : null;
-  return videoId ? library.mixes[videoId] ?? null : null;
-}
-
-/** The song on air at a point in a mix, with when it starts and ends. */
-function chapterAt(mix: Mix, t: number) {
-  const { chapters } = mix;
-  let i = chapters.length - 1;
-  while (i > 0 && chapters[i][0] > t) i--;
-  return { title: chapters[i][1], start: chapters[i][0], end: chapters[i + 1]?.[0] ?? mix.length };
-}
-
 function modeOf(station: Station | null): Mode {
   if (!station || station.name === RADIO_OFF) return "off";
   if (station.type === "a") return "audio";
@@ -142,7 +127,9 @@ function modeOf(station: Station | null): Mode {
 }
 
 const broadcastOf = (station: Station | null, ads: boolean): Broadcast | null =>
-  station?.playlistId ? broadcastFor(station.playlistId, ads ? library.adSet : null, library.tracks, library.talk.has(station.playlistId)) : null;
+  station?.playlistId
+    ? broadcastFor(station.playlistId, ads ? library.adSet : null, library.tracks, library.talk.has(station.playlistId), library.everyPart.has(station.playlistId))
+    : null;
 
 function fileOfItem(station: Station | null, item: Item): string | null {
   if (!station) return null;
@@ -489,11 +476,11 @@ function SourceButton({ source, onChange, className = "" }: SourceControlProps) 
   );
 }
 
-export default function RadioWheel({ game: gameId, tracks, talk = [], previews, mixes = {}, banner }: RadioWheelProps) {
+export default function RadioWheel({ game: gameId, tracks, talk = [], everyPart = [], previews, banner }: RadioWheelProps) {
   const game = gameById(gameId);
   library.tracks = tracks;
-  library.mixes = mixes;
   library.talk = new Set(talk);
+  library.everyPart = new Set(everyPart);
   library.adSet = game.ads ? AD_SETS[game.id] ?? null : null;
   library.folder = gameFolder(game.href);
 
@@ -508,8 +495,6 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
   const [muted, setMuted] = useState(false);
   /** Title YouTube reports for the playlist song on air. */
   const [liveTitle, setLiveTitle] = useState<string | null>(null);
-  /** The song on air in a chaptered mix. */
-  const [chapter, setChapter] = useState<string | null>(null);
 
   const [isWheelVisible, setIsWheelVisible] = useState(true); // Default is true to show the wheel initially
 
@@ -674,10 +659,10 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
       switchEngine("yt");
       const player = playerRef.current;
       if (!player || !readyRef.current) return;
-      const { videoId, start, duration, ad } = slot.item;
+      const { videoId, start, duration, ad, clip } = slot.item;
       const offset = Math.min(Math.max(0, (radioNow() - slot.startMs) / 1000), Math.max(0, duration - 1));
       applySound();
-      player.loadVideoById({ videoId, startSeconds: start + offset, endSeconds: ad ? start + duration : undefined });
+      player.loadVideoById({ videoId, startSeconds: start + offset, endSeconds: ad || clip ? start + duration : undefined });
     },
     [applySound, blocked, mp3Ok, armMp3Timer, startAudio, switchEngine],
   );
@@ -720,9 +705,13 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
     if (Math.abs(actual - expected) > DRIFT_LIMIT_S) player.seekTo(cur.item.start + expected, true);
   }, [playNow]);
 
-  /** How far into the whole mix or file on air we are. */
-  const getMixTiming = useCallback((): Timing => {
+  /** How far into the current song, ad or mix we are. */
+  const getTiming = useCallback((): Timing => {
     const mode = modeOf(stationRef.current);
+    if (mode === "broadcast") {
+      const cur = currentRef.current;
+      return cur ? { elapsed: (radioNow() - cur.startMs) / 1000, duration: cur.item.duration } : null;
+    }
     if (engineRef.current === "audio") {
       const audio = audioRef.current;
       return audio && !seekPendingRef.current && audio.duration > 0 ? { elapsed: audio.currentTime, duration: audio.duration } : null;
@@ -731,32 +720,6 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
     if (mode === "off" || pendingLoopSync.current || !player || !readyRef.current) return null;
     return { elapsed: player.getCurrentTime?.() ?? 0, duration: player.getDuration?.() ?? 0 };
   }, []);
-
-  /** How far into the current song, ad or mix we are; a chaptered mix counts each song on its own. */
-  const getTiming = useCallback((): Timing => {
-    if (modeOf(stationRef.current) === "broadcast") {
-      const cur = currentRef.current;
-      return cur ? { elapsed: (radioNow() - cur.startMs) / 1000, duration: cur.item.duration } : null;
-    }
-    const t = getMixTiming();
-    const mix = mixOf(stationRef.current);
-    if (!t || !mix) return t;
-    const song = chapterAt(mix, t.elapsed);
-    return { elapsed: t.elapsed - song.start, duration: song.end - song.start };
-  }, [getMixTiming]);
-
-  useEffect(() => {
-    setChapter(null);
-    const mix = mixOf(selectedStation);
-    if (!mix) return;
-    const tick = () => {
-      const t = getMixTiming();
-      setChapter(t ? chapterAt(mix, t.elapsed).title : null);
-    };
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [selectedStation, getMixTiming]);
 
   /** Puts a station on air, joining wherever its shared clock says it is right now. */
   const tune = useCallback(
@@ -785,7 +748,7 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
       switchEngine("yt");
       if (mode === "video" && station) {
         const videoId = videoIdOf(station.link);
-        const length = videoId ? MIX_LENGTHS[videoId] ?? library.mixes[videoId]?.length : undefined;
+        const length = videoId ? MIX_LENGTHS[videoId] : undefined;
         if (length) {
           if (ready) {
             applySound();
@@ -909,7 +872,7 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
     if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
     const session = navigator.mediaSession;
     if (!ownsSession || !selectedStation) return;
-    const track = item ? (item.news ? `Weazel News ${item.title}` : item.ad ? `Ad break: ${item.title}` : item.title) : modeOf(selectedStation) === "playlist" ? liveTitle : chapter;
+    const track = item ? (item.news ? `Weazel News ${item.title}` : item.ad ? `Ad break: ${item.title}` : item.title || null) : modeOf(selectedStation) === "playlist" ? liveTitle : null;
     const icon = new URL(iconPath(selectedStation), window.location.origin).href;
     session.metadata = new MediaMetadata({
       title: track || selectedStation.name,
@@ -918,7 +881,7 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
       artwork: [{ src: icon, sizes: "512x512" }],
     });
     session.playbackState = "playing";
-  }, [ownsSession, selectedStation, item, liveTitle, chapter, game.title]);
+  }, [ownsSession, selectedStation, item, liveTitle, game.title]);
 
   // Browsers often block sound until the visitor interacts, so a restored station may load silently; the first click or key press starts it.
   useEffect(() => {
@@ -1246,7 +1209,7 @@ export default function RadioWheel({ game: gameId, tracks, talk = [], previews, 
 
   const mode = modeOf(selectedStation);
   const onAirLabel = mode === "off" ? "Radio" : mode === "audio" ? "Station preview" : item?.news ? "Weazel News" : item?.ad ? "Ad break" : "Now playing";
-  const trackLine = item?.title ?? (mode === "playlist" ? liveTitle : mode === "video" ? chapter : null);
+  const trackLine = item?.title || (mode === "playlist" ? liveTitle : null);
   const showProgress = mode !== "off";
   const showAds = mode === "broadcast" && game.ads;
   const showSource = hasMp3 && (mode === "broadcast" || mode === "video");

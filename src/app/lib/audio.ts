@@ -61,6 +61,8 @@ export function adFile(folder: string, set: AdSet, item: Item): string {
 /** Where a scheduled song, ad or bulletin's MP3 lives, relative to the audio base. */
 export function fileForItem(folder: string, stationName: string, item: Item, tracks: Track[] | undefined, set: AdSet | null): string | null {
   if (item.ad) return set ? adFile(folder, set, item) : null;
+  // A song cut from a station's long video plays from that station's single MP3, like ads from the commercials file.
+  if (item.clip) return fileForMix(folder, stationName, item.videoId, null);
   const name = tracks ? songFiles(tracks)[item.videoId] : undefined;
   return name ? `${folder}/${slugify(stationName)}/${name}` : null;
 }
