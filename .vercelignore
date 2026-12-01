@@ -1,2 +1,3 @@
 /public/audio/*
 !/public/audio/gta-6/
+/public/audio/gta-6/*/

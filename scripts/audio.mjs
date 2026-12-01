@@ -23,6 +23,7 @@ import { GTA_1_TRACKS } from "../src/app/lib/tracks/gta-1.ts";
 import { GTA_2_TRACKS } from "../src/app/lib/tracks/gta-2.ts";
 import { GTA_III_TRACKS } from "../src/app/lib/tracks/gta-3.ts";
 import { GTA_IV_TRACKS } from "../src/app/lib/tracks/gta-4.ts";
+import { GTA_VI_MIXES } from "../src/app/lib/tracks/gta-6.ts";
 import { GTA_LONDON_TRACKS } from "../src/app/lib/tracks/gta-london.ts";
 import { LCS_TRACKS } from "../src/app/lib/tracks/liberty-city-stories.ts";
 import { SAN_ANDREAS_TRACKS } from "../src/app/lib/tracks/san-andreas.ts";
@@ -36,8 +37,9 @@ const MANIFEST = join(PUBLIC, "audio-manifest.json");
 /** MP3s this far off the YouTube length still play in sync, but are worth a look. */
 const LENGTH_WARNING_S = 5;
 
-/** GTA VI's previews are committed to the repo and play on their own. */
+/** GTA VI has only single-video stations, so it has no song lists. */
 const TRACKS = {
+  "gta-6": {},
   "gta-v": PLAYLIST_TRACKS,
   "chinatown-wars": CHINATOWN_WARS_TRACKS,
   "gta-4": GTA_IV_TRACKS,
@@ -93,7 +95,7 @@ function expectedFiles() {
         add(file, {
           folderTitle: file.includes("/ads/") ? `Commercials (${game.title})` : folderTitle,
           title: `${station.name}, the whole video as one file`,
-          duration: MIX_LENGTHS[station.link],
+          duration: MIX_LENGTHS[station.link] ?? GTA_VI_MIXES[station.link]?.length,
           url: youtube(station.link),
         });
       }
@@ -223,7 +225,7 @@ for (const [dir, { title, files }] of folders) {
 const known = new Set([...folders.values()].flatMap(({ files }) => [...files.keys()]));
 const strays = mp3sUnder(AUDIO)
   .map((path) => relative(AUDIO, path).split("\\").join("/"))
-  .filter((file) => !file.startsWith("gta-6/") && !known.has(file));
+  .filter((file) => !/^gta-6\/[^/]+\.mp3$/.test(file) && !known.has(file)); // the old GTA VI previews sit loose in gta-6/
 
 const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
 writeFileSync(MANIFEST, `${JSON.stringify({ files: sorted }, null, 1)}\n`);
