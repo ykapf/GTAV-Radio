@@ -18,8 +18,8 @@ const AUDIO = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "aud
 const FAILED = join(AUDIO, "_failed.txt");
 /** YouTube serves ~130 kbps audio, so a constant 160 kbps keeps its quality and seeks exactly in every browser. */
 const BITRATE = "160K";
-/** Long enough for the 2-hour commercials and news videos; anything slower has stalled. */
-const TIMEOUT_MS = 20 * 60 * 1000;
+/** Long enough for the 6-hour GTA VI station videos; anything slower has stalled. */
+const TIMEOUT_MS = 60 * 60 * 1000;
 /** YouTube sometimes refuses a download (403) that works a minute later, so each file gets this many tries. */
 const ATTEMPTS = 3;
 
@@ -43,7 +43,6 @@ function missingFiles() {
   for (const list of checklists(AUDIO)) {
     const dir = dirname(list);
     const folder = relative(AUDIO, dir).split("\\").join("/");
-    if (folder.startsWith("gta-6")) continue;
     if (filters.length && !filters.some((f) => folder === f || folder.startsWith(`${f}/`))) continue;
     const lines = readFileSync(list, "utf8").split("\n");
     for (let i = 0; i < lines.length; i++) {

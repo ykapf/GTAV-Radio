@@ -1,6 +1,3 @@
-/** GTA VI launches at local midnight in each country, so the countdown targets the visitor's own midnight. */
-export const GTA_VI_RELEASE = { year: 2026, monthIndex: 10, day: 19, label: "November 19" };
-
 export interface Mix {
   length: number;
   chapters: [number, string][];
@@ -588,6 +585,41 @@ export const GTA_VI_MIXES: Record<string, Mix> = {
       [4389, "Track 21"],
       [4539, "Track 22"],
       [4709, "Track 23"],
+    ],
+  },
+  // The Wipe
+  "ur_PsGA1D4U": {
+    length: 12019,
+    chapters: [
+      [0, "The Wipe"],
+      [115, "Part 1"],
+      [586, "Part 2"],
+      [1086, "Part 3"],
+      [1631, "Part 4"],
+      [1948, "Part 5"],
+      [2343, "Part 6"],
+      [2743, "Part 7"],
+      [3094, "Part 8"],
+      [3392, "Part 9"],
+      [3842, "Part 10"],
+      [4254, "Part 11"],
+      [4797, "Part 12"],
+      [5127, "Part 13"],
+      [5409, "Part 14"],
+      [5886, "Part 15"],
+      [6313, "Part 16"],
+      [6561, "Part 17"],
+      [6950, "Part 18"],
+      [7414, "Part 19"],
+      [7893, "Part 20"],
+      [8547, "Part 21"],
+      [8861, "Part 22"],
+      [9210, "Part 23"],
+      [9726, "Part 24"],
+      [10145, "Part 25"],
+      [10684, "Part 26"],
+      [11321, "Part 27"],
+      [11907, "Part 28"],
     ],
   },
   // V-Rock
